@@ -6,19 +6,22 @@
 // Black Panda (STM32F4) + Harness //
 // /////////////////////////////// //
 
+// Stay off the private radar-camera CAN (bus 1); only drive CAN2 for the OBD port.
+static bool black_can2_on = false;
+
 static void black_enable_can_transceiver(uint8_t transceiver, bool enabled) {
   switch (transceiver){
     case 1U:
       set_gpio_output(GPIOC, 1, !enabled);
       break;
     case 2U:
-      set_gpio_output(GPIOC, 13, !enabled);
+      set_gpio_output(GPIOC, 13, !(enabled && black_can2_on));
       break;
     case 3U:
       set_gpio_output(GPIOA, 0, !enabled);
       break;
     case 4U:
-      set_gpio_output(GPIOB, 10, !enabled);
+      set_gpio_output(GPIOB, 10, !(enabled && black_can2_on));
       break;
     default:
       print("Invalid CAN transceiver ("); puth(transceiver); print("): enabling failed\n");
@@ -31,6 +34,7 @@ static void black_set_usb_load_switch(bool enabled) {
 }
 
 static void black_set_can_mode(uint8_t mode) {
+  black_can2_on = (mode == CAN_MODE_OBD_CAN2);
   black_enable_can_transceiver(2U, false);
   black_enable_can_transceiver(4U, false);
   switch (mode) {
