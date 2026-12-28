@@ -20,6 +20,9 @@ from openpilot.common.swaglog import cloudlog
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
 A_CRUISE_MIN = -0.5
+# Autospeed off: softer accel toward the set speed, braking is not changed
+A_CRUISE_MAX_VALS = [1.7, 1.35, 1.0, 0.8]
+A_CRUISE_MAX_BP = [0., 10.0, 25., 40.]
 A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
@@ -27,9 +30,9 @@ CLOSE_STOP_V_LEAD = 0.5  # m/s
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 
 
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN, a_max=ACCEL_MAX):
   target_accel = smooth_value(v_cruise - v_ego, a_cruise_prev, tau=1.0, dt=dt)
-  target_accel = np.clip(target_accel, a_min, ACCEL_MAX)
+  target_accel = np.clip(target_accel, a_min, a_max)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
@@ -128,7 +131,8 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
+    a_cruise_max = ACCEL_MAX if self.autospeed else float(np.interp(v_ego, A_CRUISE_MAX_BP, A_CRUISE_MAX_VALS))
+    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min, a_cruise_max)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     # upstream 8ca7fef60: Standard / Aggressive (the Options panel's Driving Personality) boost the model's accel
